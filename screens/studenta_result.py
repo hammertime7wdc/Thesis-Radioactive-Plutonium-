@@ -499,7 +499,7 @@ def main(page: ft.Page, nav=None, results=None, academic_prompt=None, rubric=Non
                     width=18, height=18, border_radius=9, bgcolor=PRIMARY_BLUE,
                     alignment=ft.alignment.center,
                 ),
-                ft.Text(f"{name}: {desc}", size=13, color=TEXT_PRIMARY),
+                ft.Text(f"{name}: {desc}", size=13, color=TEXT_PRIMARY, expand=True),
             ],
             spacing=8,
         )

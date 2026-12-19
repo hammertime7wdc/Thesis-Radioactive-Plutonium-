@@ -12,6 +12,7 @@ from utils.utils import (
     UPLOAD_BG, UPLOAD_BORDER, UPLOAD_TEXT, ERROR
 )
 from widgets.loading_components import EvaluationProgressDialog
+from widgets.snackbar import show_snackbar
 from core.pdf_processor import PDFProcessor
 from core.embeddings import EmbeddingGenerator
 from core.evaluation import Evaluator
@@ -24,6 +25,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _ROOT_DIR = os.path.abspath(os.path.join(_THIS_DIR, ".."))
 MODEL_WEIGHTS_PATH = os.path.join(_ROOT_DIR, "essay_qualcheck", "qualcheck_final.safetensors")
 MODEL_META_PATH = os.path.join(_ROOT_DIR, "essay_qualcheck", "qualcheck_final_meta.json")
+MAX_PDF_FILES = 40
 
 # Separate singleton from the short-answer screen — different fine-tuned weights.
 _embedding_generator = None
@@ -289,10 +291,16 @@ def main(page: ft.Page, nav=None):
 
     # Holds {"name": str, "path": str} for each selected PDF
     selected_files: list = []
+    file_count_label = ft.Text(
+        f"0/{MAX_PDF_FILES} PDFs selected",
+        size=12,
+        color=TEXT_TERTIARY,
+    )
 
     selected_files_list = ft.Column(spacing=4)
 
     def render_selected_files():
+        file_count_label.value = f"{len(selected_files)}/{MAX_PDF_FILES} PDFs selected"
         selected_files_list.controls.clear()
         for f in selected_files:
             def make_remove_handler(target=f):
@@ -324,9 +332,19 @@ def main(page: ft.Page, nav=None):
 
     def on_files_picked(e: ft.FilePickerResultEvent):
         if e.files:
+            rejected_count = 0
             for f in e.files:
                 if f.path and not any(sf["path"] == f.path for sf in selected_files):
+                    if len(selected_files) >= MAX_PDF_FILES:
+                        rejected_count += 1
+                        continue
                     selected_files.append({"name": f.name, "path": f.path})
+            if rejected_count:
+                show_snackbar(
+                    page,
+                    f"Oops! You can't upload more than {MAX_PDF_FILES} PDF files per evaluation.",
+                    ERROR,
+                )
             render_selected_files()
             update_evaluate_button_state()
             selected_files_list.update()
@@ -349,7 +367,7 @@ def main(page: ft.Page, nav=None):
                 ft.Container(height=12),
                 ft.Text("Click here to select one or more PDF files.", size=14, color=UPLOAD_TEXT),
                 ft.Container(height=4),
-                ft.Text("Multiple files supported — one per student", size=12, color=UPLOAD_TEXT),
+                ft.Text(f"Up to {MAX_PDF_FILES} PDFs — one per student", size=12, color=UPLOAD_TEXT),
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         ),
@@ -368,6 +386,7 @@ def main(page: ft.Page, nav=None):
                 responses_label,
                 ft.Container(height=4),
                 responses_subtitle,
+                file_count_label,
                 ft.Container(height=12),
                 upload_area,
                 ft.Container(height=10),

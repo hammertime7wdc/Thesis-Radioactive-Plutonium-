@@ -12,6 +12,7 @@ from utils.utils import (
     UPLOAD_BG, UPLOAD_BORDER, UPLOAD_TEXT, ERROR
 )
 from widgets.loading_components import EvaluationProgressDialog
+from widgets.snackbar import show_snackbar
 from core.pdf_processor import PDFProcessor
 from core.embeddings import EmbeddingGenerator
 from core.evaluation import Evaluator
@@ -24,6 +25,7 @@ from services.session_manager import get_current_user
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # up from screens/
 MODEL_WEIGHTS_PATH = os.path.join(_PROJECT_ROOT, "qualcheck_short_answers", "qualcheck_short_answers_final.safetensors")
 MODEL_META_PATH = os.path.join(_PROJECT_ROOT, "qualcheck_short_answers", "qualcheck_short_answers_final_meta.json")
+MAX_PDF_FILES = 40
 
 # Loaded lazily on first evaluation so the app doesn't pay model-load cost
 # (and doesn't crash on screens that never evaluate) at import time.
@@ -309,10 +311,16 @@ def main(page: ft.Page, nav=None):
 
     # Holds {"name": str, "path": str} for each selected PDF
     selected_files: list = []
+    file_count_label = ft.Text(
+        f"0/{MAX_PDF_FILES} PDFs selected",
+        size=12,
+        color=TEXT_TERTIARY,
+    )
 
     selected_files_list = ft.Column(spacing=4)
 
     def render_selected_files():
+        file_count_label.value = f"{len(selected_files)}/{MAX_PDF_FILES} PDFs selected"
         selected_files_list.controls.clear()
         for f in selected_files:
             def make_remove_handler(target=f):
@@ -344,9 +352,19 @@ def main(page: ft.Page, nav=None):
 
     def on_files_picked(e: ft.FilePickerResultEvent):
         if e.files:
+            rejected_count = 0
             for f in e.files:
                 if f.path and not any(sf["path"] == f.path for sf in selected_files):
+                    if len(selected_files) >= MAX_PDF_FILES:
+                        rejected_count += 1
+                        continue
                     selected_files.append({"name": f.name, "path": f.path})
+            if rejected_count:
+                show_snackbar(
+                    page,
+                    f"Oops! You can't upload more than {MAX_PDF_FILES} PDF files per evaluation.",
+                    ERROR,
+                )
             render_selected_files()
             update_evaluate_button_state()
             selected_files_list.update()
@@ -369,7 +387,7 @@ def main(page: ft.Page, nav=None):
                 ft.Container(height=12),
                 ft.Text("Click here to select one or more PDF files.", size=14, color=UPLOAD_TEXT),
                 ft.Container(height=4),
-                ft.Text("Multiple files supported — one per student", size=12, color=UPLOAD_TEXT),
+                ft.Text(f"Up to {MAX_PDF_FILES} PDFs — one per student", size=12, color=UPLOAD_TEXT),
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         ),
@@ -388,7 +406,7 @@ def main(page: ft.Page, nav=None):
                 responses_label,
                 ft.Container(height=4),
                 ft.Text(
-                    "Each typed answer and PDF is evaluated as a separate submission.",
+                    "A typed answer or PDF submission is enough to evaluate. If both are provided, they are evaluated separately.",
                     size=12,
                     color=TEXT_SECONDARY,
                 ),
@@ -402,6 +420,7 @@ def main(page: ft.Page, nav=None):
                 ft.Text("PDF Responses", size=14, weight=ft.FontWeight.W_600, color=TEXT_PRIMARY),
                 ft.Container(height=4),
                 responses_subtitle,
+                file_count_label,
                 ft.Container(height=12),
                 upload_area,
                 ft.Container(height=10),
@@ -418,7 +437,8 @@ def main(page: ft.Page, nav=None):
     # --- Evaluate Button ---
     def on_evaluate(e):
         typed_response = (typed_response_field.value or "").strip()
-        if not selected_files and not typed_response:
+        has_submission = bool(selected_files) or bool(typed_response)
+        if not has_submission:
             return
 
         rubric = [
@@ -591,12 +611,13 @@ def main(page: ft.Page, nav=None):
     )
 
     def update_evaluate_button_state(e=None):
+        has_submission = bool(selected_files) or bool((typed_response_field.value or "").strip())
         is_valid = bool(
             (prompt_field.value or "").strip()
             and (criterion1_field.value or "").strip()
             and (criterion2_field.value or "").strip()
             and (criterion3_field.value or "").strip()
-            and (selected_files or (typed_response_field.value or "").strip())
+            and has_submission
         )
         evaluate_btn.disabled = not is_valid
         evaluate_btn.style = ft.ButtonStyle(

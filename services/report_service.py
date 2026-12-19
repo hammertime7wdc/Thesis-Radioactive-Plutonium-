@@ -166,6 +166,10 @@ def export_evaluations_to_pdf(evaluations: list, file_path: str) -> bool:
         table_style = styles["BodyText"].clone("ReportTable")
         table_style.fontSize = 8
         table_style.leading = 9
+        header_style = styles["BodyText"].clone("ReportTableHeader")
+        header_style.fontSize = 7
+        header_style.leading = 8
+        header_style.fontName = "Helvetica-Bold"
         document = SimpleDocTemplate(
             file_path,
             pagesize=landscape(letter),
@@ -195,8 +199,12 @@ def export_evaluations_to_pdf(evaluations: list, file_path: str) -> bool:
                 if name not in criterion_names:
                     criterion_names.append(name)
 
-        headers = ["#", "Submission", "Type", "Score", "Classification"]
-        headers.extend(criterion_names)
+        header_names = ["#", "Submission", "Type", "Score", "Classification"]
+        header_names.extend(criterion_names)
+        headers = [
+            Paragraph(escape(str(header)), header_style)
+            for header in header_names
+        ]
         rows = [headers]
         for index, evaluation in enumerate(evaluations, 1):
             similarity = evaluation.get("similarity_score")
@@ -220,8 +228,15 @@ def export_evaluations_to_pdf(evaluations: list, file_path: str) -> bool:
         if not rows[1:]:
             rows.append(["", "No evaluation results.", "", "", "", *("" for _ in criterion_names)])
 
-        column_widths = [0.3 * inch, 2.15 * inch, 0.85 * inch, 0.65 * inch, 1.15 * inch]
-        column_widths.extend([0.85 * inch] * len(criterion_names))
+        fixed_widths = [0.3, 2.15, 0.85, 0.65, 1.15]
+        available_width = 10.2
+        criterion_width = (
+            max(0.85, (available_width - sum(fixed_widths)) / len(criterion_names))
+            if criterion_names
+            else 0
+        )
+        column_widths = [width * inch for width in fixed_widths]
+        column_widths.extend([criterion_width * inch] * len(criterion_names))
         story.append(
             Table(
                 rows,
@@ -232,7 +247,7 @@ def export_evaluations_to_pdf(evaluations: list, file_path: str) -> bool:
                     [
                         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2e8f0")),
                         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
                         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                         ("FONTSIZE", (0, 0), (-1, -1), 8),
                         ("PADDING", (0, 0), (-1, -1), 4),
